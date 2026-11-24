@@ -9245,7 +9245,8 @@ static void dt_set_aop_motion_cal(const char *path)
  */
 static int dt_set_aop_motion_cal_only(void)
 {
-    const char *compat = chip_id == T8112 ? "apple,t8112-aop" : "apple,t6000-aop";
+    const char *compat = chip_id == T8112 ? "apple,t8112-aop" :
+                         chip_id == T6050 ? "apple,t6050-aop" : "apple,t6000-aop";
     int node = fdt_node_offset_by_compatible(dt, -1, compat);
     if (node < 0)
         return 0;
@@ -9266,7 +9267,8 @@ static int dt_set_aop_motion_cal_only(void)
 
 static int dt_set_aop_firmware(void)
 {
-    if (chip_id == T6000 || chip_id == T8112)
+    /* T6050 (J716s): iBoot starts the AOP like on T6000; only the motion calibration is needed. */
+    if (chip_id == T6000 || chip_id == T8112 || chip_id == T6050)
         return dt_set_aop_motion_cal_only();
 
     if (chip_id != T6040 && chip_id != T6041 && chip_id != T8132)
