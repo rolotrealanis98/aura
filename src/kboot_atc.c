@@ -7,6 +7,7 @@
 #include "devicetree.h"
 #include "malloc.h"
 #include "pmgr.h"
+#include "uartproxy.h"
 #include "utils.h"
 
 #include "libfdt/libfdt.h"
@@ -1180,6 +1181,24 @@ static T6050_ATC_INIT void t6050_clear_atc(void *dt, int node)
         fdt_delprop(dt, node, t6050_atc_tunables[i].fdt_name);
 }
 
+/*
+ * Port 0 (left-back) carries aura's debug link. Its tunables are exported only for a DT that
+ * makes it the OS's host port (its PHY enabled, with apple,guest-port-reserved: the loader's
+ * call, docs/t6050-atc0-host.md), and only if no debug host took the proxy in this run. NULL
+ * when it is exported, else why not.
+ */
+static T6050_ATC_INIT const char *t6050_atc0_skip(void *dt, int node)
+{
+    const char *status = fdt_getprop(dt, node, "status", NULL);
+
+    if ((status && strcmp(status, "okay") && strcmp(status, "ok")) ||
+        !fdt_getprop(dt, node, "apple,guest-port-reserved", NULL))
+        return "disabled";
+    if (aura_debug_host_attached())
+        return "debug host";
+    return NULL;
+}
+
 /* All or nothing per port; on failure the PHY is left without tunables, as before. */
 static T6050_ATC_INIT void t6050_setup_atc(void *dt)
 {
@@ -1190,9 +1209,16 @@ static T6050_ATC_INIT void t6050_setup_atc(void *dt)
         const fdt32_t *index = fdt_getprop(dt, node, "apple,port-index", &len);
         u32 port = index && len == 4 ? fdt32_ld(index) : 0;
 
-        /* Port 0 carries aura's debug link: never describe it */
-        if (!port || port > 5)
+        if (port > 5)
             continue;
+        if (!port) {
+            const char *why = t6050_atc0_skip(dt, node);
+
+            if (why) {
+                printf("FDT: T6050 ATC0 tunables skipped (%s)\n", why);
+                continue;
+            }
+        }
         t6050_clear_atc(dt, node);
         bool ok = !t6050_export_atc(dt, node, port);
         if (!ok)

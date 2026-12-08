@@ -89,6 +89,20 @@ static bool uartproxy_sync_iodev(iodev_id_t iodev)
     return false;
 }
 
+/* A host took the proxy in this run: on a T6050 that is the left-back port's (ATC0) debug link */
+static bool debug_host_seen;
+
+static void proxy_host_attached(void)
+{
+    debug_host_seen = true;
+    wdt_host_attached();
+}
+
+bool aura_debug_host_attached(void)
+{
+    return debug_host_seen;
+}
+
 bool uartproxy_wait_dockchannel(unsigned int timeout_ms)
 {
     const iodev_id_t iodev = IODEV_DOCKCHANNEL_UART;
@@ -99,7 +113,7 @@ bool uartproxy_wait_dockchannel(unsigned int timeout_ms)
     for (unsigned int ms = 0; ms < timeout_ms; ms++) {
         if (uartproxy_sync_iodev(iodev)) {
             presynced_iodev = iodev;
-            wdt_host_attached();
+            proxy_host_attached();
             return true;
         }
         mdelay(1);
@@ -152,14 +166,14 @@ enum stage1_proxy_result uartproxy_wait_stage1(unsigned int timeout_ms)
 
         if (result == STAGE1_PROXY_CDC) {
             presynced_iodev = usb_port;
-            wdt_host_attached();
+            proxy_host_attached();
             return result;
         }
         if (result == STAGE1_PROXY_KIS) {
             if (chip_id == T8140 && !schedule_failed && usb_cdc_cancel())
                 return STAGE1_PROXY_CDC_FAILED;
             presynced_iodev = serial_port;
-            wdt_host_attached();
+            proxy_host_attached();
             return result;
         }
         if (result != STAGE1_PROXY_WAIT)
@@ -316,7 +330,7 @@ int uartproxy_run(struct uartproxy_msg_start *start)
         memset(&reply, 0, sizeof(reply));
         reply.type = request.type;
         reply.status = ST_OK;
-        wdt_host_attached();
+        proxy_host_attached();
 
         uartproxy_iodev = iodev;
 
